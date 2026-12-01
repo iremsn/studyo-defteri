@@ -874,6 +874,15 @@ h1,h2,h3{font-stretch:normal;letter-spacing:-.02em}
 .g-ex{background:var(--fill);border-radius:10px;padding:8px 10px;color:var(--ink-2)}
 .g-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
 .g-have{font-size:13px;color:var(--accent);font-weight:600}
+.m-first{display:block;color:var(--accent)!important;font-weight:500;white-space:normal!important}
+.m-lead{margin:0 4px 8px;font-size:13px;color:var(--ink-2);line-height:1.45}
+.m-more{margin-top:12px}
+.m-more summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--ink-2);padding:6px 4px}
+.pdf-bar{display:flex;gap:10px;align-items:center;margin:0 16px;padding:9px 12px;background:var(--fill);border-radius:12px}
+.pdf-ic{flex:none;font:700 11px var(--f-body);color:#fff;background:#D9483B;border-radius:6px;padding:5px 6px}
+.pdf-n{flex:1;min-width:0;display:flex;flex-direction:column}
+.pdf-n b{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-n small{font-size:12px;color:var(--ink-2)}
 .sv-body textarea,.sv-body .inp{width:100%}
 .sv-h{font-size:14px;font-weight:700;margin:14px 0 4px}
 .sv-warn{background:#FFF5DB;color:#6B4E00;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.45;margin-bottom:6px}
@@ -1960,7 +1969,7 @@ async function startMethod(k) {
   const id = rid();
   const doc = tool === "eskiz"
     ? { kind: "sketch", phase: m[1], title: m[0], strokes: [], layers: defaultLayers(), active: 0, bg: null, guide: "dots", thumb: "", note: m[4], createdAt: now(), updatedAt: now() }
-    : { kind: "note", phase: m[1], title: m[0], html: libDocHTML(k, e.why), method: METHODS[tool] ? tool : "", lib: k, createdAt: now(), updatedAt: now() };
+    : { kind: "note", phase: m[1], title: m[0], html: libDocHTML(k, e.why, e.first), method: METHODS[tool] ? tool : "", lib: k, createdAt: now(), updatedAt: now() };
   S.items.push({ id, ...doc });
   try { await itemDoc(p.id, id).set(doc); } catch { toast("Oluşturulamadı."); return; }
   e.itemId = id;
@@ -1970,10 +1979,15 @@ async function startMethod(k) {
 function renderMethods() {
   const box = $("#methods"), p = proj(); if (!box || !p) return;
   const list = (p.methods || []).filter(x => LIB[x.k]), cur = curStage(p), dr = S.mDraft && S.mDraft[p.id];
-  const row = x => { const m = LIB[x.k]; return `<li class="mrow${x.done ? " done" : ""}"><input type="checkbox" class="chk" data-act="m-done" data-k="${x.k}" ${x.done ? "checked" : ""} aria-label="Tamamlandı"><button class="m-open" data-act="m-start" data-k="${x.k}"><b>${esc(m[0])}</b><small>${esc(x.why || m[4])}</small></button><span class="m-tool">${TOOL_NAME[m[3]]}</span><button class="btn sm icon ghost m-info" data-act="m-info" data-k="${x.k}" aria-label="Ne işe yarar?" title="Ne işe yarar?">?</button><button class="btn sm icon ghost" data-act="m-del" data-k="${x.k}" aria-label="Kaldır">${ICON.x}</button></li>`; };
+  const row = x => { const m = LIB[x.k], now = m[1] === cur; return `<li class="mrow${x.done ? " done" : ""}"><input type="checkbox" class="chk" data-act="m-done" data-k="${x.k}" ${x.done ? "checked" : ""} aria-label="Tamamlandı"><button class="m-open" data-act="m-start" data-k="${x.k}"><b>${esc(m[0])}</b><small>${esc(x.why || m[4])}</small>${now && !x.done && x.first ? `<small class="m-first">İlk adımın: ${esc(x.first)}</small>` : ""}</button><span class="m-tool">${TOOL_NAME[m[3]]}</span><button class="btn sm icon ghost m-info" data-act="m-info" data-k="${x.k}" aria-label="Ne işe yarar?" title="Ne işe yarar?">?</button><button class="btn sm icon ghost" data-act="m-del" data-k="${x.k}" aria-label="Kaldır">${ICON.x}</button></li>`; };
   box.innerHTML = `<section class="sec"><div class="sec-head"><h2>Yöntemler</h2><div class="m-acts">${SAMPLE ? `<button class="btn sm ghost" data-act="m-suggest" ${S.mBusy ? "disabled" : ""}>${ICON.spark}${S.mBusy ? "Düşünüyor…" : "Claude önersin"}</button>` : ""}<button class="btn sm" data-act="m-lib">${ICON.plus}Yöntem ekle</button></div></div>
-    ${dr ? `<div class="card m-draft"><b>Claude'un önerisi</b><p class="ai-note">${esc(dr.ozet || "Projene uygun yöntemler. İstemediklerinin işaretini kaldır.")}</p><ul>${dr.list.map((x, i) => `<li><label><input type="checkbox" class="chk" data-mdi="${i}" ${x.off ? "" : "checked"}><span><b>${esc(LIB[x.k][0])}</b> <span class="m-st">${stageName(LIB[x.k][1])}</span><small>${esc(x.why)}</small></span></label></li>`).join("")}</ul>${dr.skip ? `<p class="ai-note"><b>Gerek görmediği:</b> ${esc(dr.skip)}</p>` : ""}<div class="row"><button class="btn primary sm" data-act="m-draft-ok">Seçilenleri ekle</button><button class="btn sm ghost" data-act="m-draft-no">Vazgeç</button></div></div>` : ""}
-    ${list.length ? PSTAGES.map(([s, l]) => { const xs = list.filter(x => LIB[x.k][1] === s); return xs.length ? `<div class="m-grp${s === cur ? " cur" : ""}"><div class="eyebrow">${l}${s === cur ? " · şu an" : ""}</div><ul class="mlist">${xs.map(row).join("")}</ul></div>` : ""; }).join("")
+    ${dr ? `<div class="card m-draft"><b>Claude'un önerisi</b><p class="ai-note">${esc(dr.ozet || "Projene uygun yöntemler. İstemediklerinin işaretini kaldır.")}</p><ul>${dr.list.map((x, i) => `<li><label><input type="checkbox" class="chk" data-mdi="${i}" ${x.off ? "" : "checked"}><span><b>${esc(LIB[x.k][0])}</b> <span class="m-st">${stageName(LIB[x.k][1])}</span><small>${esc(x.why)}</small>${x.first ? `<small class="m-first">İlk adım: ${esc(x.first)}</small>` : ""}</span></label></li>`).join("")}</ul>${dr.skip ? `<p class="ai-note"><b>Gerek görmediği:</b> ${esc(dr.skip)}</p>` : ""}<div class="row"><button class="btn primary sm" data-act="m-draft-ok">Seçilenleri ekle</button><button class="btn sm ghost" data-act="m-draft-no">Vazgeç</button></div></div>` : ""}
+    ${list.length ? (() => {
+      const nowL = list.filter(x => LIB[x.k][1] === cur), other = PSTAGES.filter(([s]) => s !== cur).map(([s, l]) => [l, list.filter(x => LIB[x.k][1] === s)]).filter(([, xs]) => xs.length);
+      const nextS = PSTAGES.slice(PSTAGES.findIndex(([s]) => s === cur) + 1).find(([s]) => list.some(x => LIB[x.k][1] === s));
+      return `<div class="m-grp cur"><div class="eyebrow">Şu an · ${stageName(cur)}</div>${nowL.length ? `<p class="m-lead">Bu aşamada işine yarayacaklar. Önce yöntemi sen uygula; Claude araçları senin notlarının üzerine çalışır.</p><ul class="mlist">${nowL.map(row).join("")}</ul>` : `<p class="m-lead">Bu aşama için seçili yöntem yok.${nextS ? ` Sıradaki: <b>${nextS[1]}</b>.` : ""} İstersen “Claude önersin”e bas ya da kütüphaneden ekle.</p>`}</div>`
+        + (other.length ? `<details class="m-more"${S.mMore ? " open" : ""} ontoggle="S.mMore=this.open"><summary>Diğer aşamalar · ${other.reduce((a, [, xs]) => a + xs.length, 0)} yöntem</summary>${other.map(([l, xs]) => `<div class="m-grp"><div class="eyebrow">${l}</div><ul class="mlist">${xs.map(row).join("")}</ul></div>`).join("")}</details>` : "");
+    })()
       : dr ? "" : `<p class="m-hint">Görüşme, persona, SCAMPER, Pugh matrisi, kaba maket… Tasarım sürecinde kullanabileceğin yöntemleri buraya topla. Claude brief'ine göre önerebilir ya da kütüphaneden kendin seçebilirsin. Hiçbiri zorunlu değil. Hangisinin ne işe yaradığını <button class="linkbtn" data-act="m-info">Yöntem rehberi</button>'nde okuyabilirsin.</p>`}
   </section>`;
 }
@@ -2051,15 +2065,16 @@ YÖNTEM KÜTÜPHANESİ (yalnızca bu anahtarları kullan):
 ${libKeysPrompt()}
 
 KURALLAR
-- Brief'in gerçekten gerektirdiği 5–9 yöntem seç; her yöntemi seçme. Zaman azsa daha az seç.
+- Öğrencinin kafası karışmasın: brief'in gerçekten gerektirdiği 5–8 yöntem seç, her aşamadan en fazla 2. Zaman azsa daha az seç.
 - Şu anki aşamadan ve sonrasından seç; geçmiş aşamalardan yalnızca eksik kalmış kritik bir şey varsa.
+- Amaç öğrencinin süreci kendisi yürütmeyi öğrenmesi. "İlk adım" yapay zekâsız, öğrencinin kendi eliyle yapacağı somut, küçük bir iş olsun (kiminle, kaç tane, ne kadar sürede).
 - Her proje anket, persona ya da odak grubu gerektirmez. Örneğin marka ya da ürün ailesi projelerinde benchmarking, trend, CMF ve kullanım senaryosu çoğu zaman daha değerlidir. Gereksiz gördüğün yaygın yöntemleri GEREKSİZ satırında kısaca belirt.
 - Brief'te teslim listesi varsa (storyboard, teknik çizim, maket…) onları karşılayan yöntemleri mutlaka dahil et.
 
 Yalnızca şu biçimde yaz, başka hiçbir şey yazma:
 ÖZET: <bu projede yöntem seçiminin mantığı, tek cümle>
-<anahtar> | <bu projede neden, tek cümle>
-<anahtar> | <…>
+<anahtar> | <bu projede sana ne kazandırır, tek cümle> | <ilk adım: kendi eliyle yapacağı iş>
+<anahtar> | <…> | <…>
 GEREKSİZ: <gerek görmediğin yaygın yöntemler ve kısa nedeni>`;
   S.mBusy = true; renderMethods();
   try {
@@ -2068,7 +2083,7 @@ GEREKSİZ: <gerek görmediğin yaygın yöntemler ve kısa nedeni>`;
     r.text.split(/\r?\n/).forEach(l => { l = l.replace(/^[\s\-*•]+/, "").replace(/\*\*/g, "").trim();
       if (/^ÖZET\s*:/i.test(l)) ozet = l.replace(/^[^:]*:\s*/, "");
       else if (/^GEREKS[İI]Z\s*:/i.test(l)) skip = l.replace(/^[^:]*:\s*/, "");
-      else { const m = l.match(/^`?([a-z0-9]+)`?\s*\|\s*(.+)$/i); if (m && LIB[m[1]] && !have.has(m[1]) && !list.some(x => x.k === m[1])) list.push({ k: m[1], why: m[2].trim().slice(0, 200) }); } });
+      else { const m = l.match(/^`?([a-z0-9]+)`?\s*\|\s*([^|]+)(?:\|\s*(.+))?$/i); if (m && LIB[m[1]] && !have.has(m[1]) && !list.some(x => x.k === m[1])) list.push({ k: m[1], why: m[2].trim().slice(0, 200), first: (m[3] || "").replace(/^ilk adım\s*:\s*/i, "").trim().slice(0, 160) }); } });
     if (!list.length) { toast(ozet || "Yeni bir yöntem önerisi çıkmadı."); return; }
     S.mDraft = { ...(S.mDraft || {}), [p.id]: { ozet, skip, list } };
   } catch (e) { const m = aiErr(e, "Öneri alınamadı. Tekrar dene."); if (m) toast(m); }
@@ -2076,14 +2091,15 @@ GEREKSİZ: <gerek görmediğin yaygın yöntemler ve kısa nedeni>`;
 }
 async function acceptMethodDraft() {
   const p = proj(), dr = p && S.mDraft && S.mDraft[p.id]; if (!dr) return;
-  const add = dr.list.filter(x => !x.off).map(x => ({ k: x.k, why: x.why, done: false }));
+  const add = dr.list.filter(x => !x.off).map(x => ({ k: x.k, why: x.why, first: x.first || "", done: false }));
   delete S.mDraft[p.id];
   if (add.length) await updateProject(p.id, { methods: (p.methods || []).concat(add) });
   renderMethods(); if (add.length) toast(`${add.length} yöntem eklendi`);
 }
-function libDocHTML(k, why) {
+function libDocHTML(k, why, first) {
   const m = LIB[k]; if (!m) return "";
-  const head = `<h1>${esc(m[0])}</h1><p><i>${esc(m[4])}</i></p>${why ? `<p><b>Bu projede neden:</b> ${esc(why)}</p>` : ""}`;
+  const g = GUIDE[k];
+  const head = `<h1>${esc(m[0])}</h1><p><i>${esc(m[4])}</i></p>${why ? `<p><b>Bu projede ne kazandırır:</b> ${esc(why)}</p>` : ""}${first ? `<p><b>İlk adımın (sen):</b> ${esc(first)}</p>` : ""}${g && g.h ? `<p><i>Nasıl yapılır: ${g.h.map(esc).join(" → ")}</i></p>` : ""}`;
   if (typeof m[5] === "string") return head + TEMPLATES[m[5]].html.replace(/^<h1>[^<]*<\/h1>/, "");
   return head + (m[5] || []).map(s => `<h2>${esc(s)}</h2><p>…</p>`).join("") + `<h2>Tasarımıma etkisi</h2><p>…</p>`;
 }
@@ -2096,7 +2112,7 @@ const TEMPLATES = {
 };
 function researchShell() {
   return `<div class="research">
-    <div class="notelist"><button class="btn primary" data-act="new-note" data-tpl="blank" style="margin-bottom:8px">${ICON.plus}Yeni belge</button><div id="noteList"></div>
+    <div class="notelist"><button class="btn primary" data-act="new-note" data-tpl="blank" style="margin-bottom:8px">${ICON.plus}Yeni belge</button><button class="btn" data-act="pdf-pick" style="margin-bottom:8px">${ICON.plus}PDF yükle</button><input type="file" id="pdfPick" accept="application/pdf,.pdf" multiple hidden><div id="noteList"></div>
       <div class="tpl"><div class="eyebrow">Şablondan başla</div>
         <button class="btn sm ghost" style="justify-content:flex-start" data-act="new-note" data-tpl="interview">Kullanıcı görüşmesi</button>
         <button class="btn sm ghost" style="justify-content:flex-start" data-act="new-note" data-tpl="survey">Anket</button>
@@ -2200,6 +2216,7 @@ function openNote(id) {
       <button class="tb" data-act="note-img" title="Görsel ekle" aria-label="Görsel ekle">${ICON.img}</button>
       <button class="tb claude" data-act="ai-toggle" id="mBtn" aria-controls="aiPanel"></button>
     </div>
+    ${n.pdf ? `<div class="pdf-bar"><span class="pdf-ic">PDF</span><span class="pdf-n"><b>${esc(n.pdf.name)}</b><small>${n.pdf.pages ? n.pdf.pages + " sayfa · " : ""}${Math.max(1, Math.round((n.pdf.size || 0) / 1024))} KB${n.pdfText ? "" : " · metni okunamadı"}</small></span><button class="btn sm" data-act="pdf-open">Aç</button></div>` : ""}
     <div class="doc" id="doc" contenteditable="true" data-ph="Yazmaya başla…" spellcheck="true"></div>
     <div class="ai" id="aiPanel" hidden></div>
     <input type="file" id="csvPick" accept=".csv,text/csv" hidden>
@@ -2216,7 +2233,7 @@ function renderMethodPanel() {
   btn.innerHTML = `${ICON.spark}<span>${m ? METHODS[m][0] + " araçları" : "Araçlar"}</span>`;
   const run = (k, l, pri) => SAMPLE ? `<button class="btn sm${pri ? " primary" : ""}" data-act="ai-run" data-kind="${k}">${l}</button>` : "";
   const acts = {
-    literatur: `<button class="btn sm primary" data-act="src-scan">${ICON_SEARCH}Kaynak tara</button>${run("gaps", "Eksikleri bul")}${run("summary", "Özetle")}`,
+    literatur: n.pdf ? `${run("check", "Anladığımı kontrol et", 1)}${run("gaps", "Eksikleri bul")}<button class="btn sm" data-act="src-scan">${ICON_SEARCH}Başka kaynak tara</button>` : `<button class="btn sm primary" data-act="src-scan">${ICON_SEARCH}Kaynak tara</button>${run("gaps", "Eksikleri bul")}${run("summary", "Özetle")}`,
     anket: `<button class="btn sm primary" data-act="survey-make">Anket hazırla</button><button class="btn sm" data-act="csv-pick">Sonuçları yükle (CSV)</button>${run("summary", "Özetle")}`,
     gorusme: `${run("guide", "Görüşme rehberi hazırla", 1)}${run("insights", "Notlardan içgörü çıkar")}${run("summary", "Özetle")}`,
     gozlem: `${run("obsplan", "Gözlem planı hazırla", 1)}${run("insights", "Notlardan içgörü çıkar")}${run("summary", "Özetle")}`,
@@ -2227,7 +2244,7 @@ function renderMethodPanel() {
   pan.innerHTML = `<div class="m-pick"><span class="eyebrow">Yöntem</span>${Object.entries(METHODS).map(([k, [l]]) => `<button class="mchip${k === m ? " on" : ""}" data-act="note-method" data-m="${k}" aria-pressed="${k === m}">${l}</button>`).join("")}</div>
     <p class="m-desc">${m ? esc(METHODS[m][1]) : "Bu belgede hangi yöntemle araştırıyorsun? Seçince ona uygun araçlar çıkar."}</p>
     <div class="ai-acts">${acts}</div>
-    <div class="ai-out" id="aiOut">${keepOut || `<span class="ai-note">Claude bu belgeyi ve proje brief'ini okuyup yanıt verir.</span>`}</div>
+    <div class="ai-out" id="aiOut">${keepOut || `<span class="ai-note">Önce sen: kendi notlarını yaz, Claude onların üzerine çalışsın.${n.pdf ? " PDF'i okuyup öğrendiklerini kendi cümlelerinle yaz; “Anladığımı kontrol et” neyi kaçırdığını söyler." : ""}</span>`}</div>
     <div id="aiInsertRow" ${keepIns ? "" : "hidden"}><button class="btn sm primary" data-act="ai-insert">Belgeye ekle</button></div>`;
 }
 async function setNoteMethod(m) {
@@ -2632,7 +2649,7 @@ async function deleteProject(pid) {
   go({ view: "home" });
 }
 function assetsOf(it) {
-  const out = []; if (it.asset) out.push(it.asset); if (it.bg) out.push(it.bg);
+  const out = []; if (it.asset) out.push(it.asset); if (it.bg) out.push(it.bg); if (it.pdf && it.pdf.asset) out.push(it.pdf.asset);
   if (it.html) for (const m of it.html.matchAll(/\/_blob\/([a-z0-9]+)/gi)) out.push(m[1]);
   return out;
 }
@@ -2985,10 +3002,25 @@ function mdLite(s) {
   return out;
 }
 const AI = { last: "", ctl: null };
+/* Words the student wrote themself: template lines (questions, "…" placeholders, the method header) don't count. */
+function ownWords(d) {
+  return [...d.querySelectorAll("p,li,blockquote,td")].filter(el => !el.querySelector("p,li")).map(el => el.innerText.trim())
+    .filter(t => t && !t.includes("…") && !/\?$/.test(t) && !/^(Bu projede|İlk adımın|Nasıl yapılır|PDF kaynak)/.test(t))
+    .join(" ").split(/\s+/).filter(w => w.length > 1).length;
+}
+const OWN_MIN = { summary: 25, gaps: 25, insights: 25, check: 25, guide: 8, obsplan: 8, compare: 8 };
 async function runNoteAI(kind) {
   const p = proj(); const d = $("#doc"); if (!SAMPLE || !d) return;
+  const n = S.items.find(x => x.id === S.openNote);
+  const own = ownWords(d), need = OWN_MIN[kind] || 0;
+  if (own < need) {
+    $("#aiOut").innerHTML = `<span class="ai-note"><b>Önce sen.</b> ${need > 10 ? `Claude senin notlarının üzerine çalışır. Bu belgeye kendi cümlelerinle en az ${need} kelime yaz (şu an ${own}); sonra tekrar dene.` : `Önce kendi taslağını yaz: birkaç soru, nereye bakacağın ya da hangi ürünleri inceleyeceğin. Claude onu geliştirsin.`}</span>`;
+    $("#aiInsertRow").hidden = true; return;
+  }
   const text = d.innerText.trim().slice(0, 14000);
+  const src = n && n.pdfText ? `\n\nKAYNAK PDF (${(n.pdf && n.pdf.name) || ""}) METNİ:\n"""\n${n.pdfText.slice(0, 24000)}\n"""` : "";
   const ask = {
+    check: "Öğrencinin kendi notlarını kaynak PDF metniyle karşılaştır. ## Doğru anladıkların (kısa), ## Yanlış ya da eksik anladıkların (her biri için kaynaktan kısa alıntı), ## Kaçırdığın 2–3 önemli nokta (yalnızca ne olduğunu söyle, notu öğrencinin yerine yazma), ## Projene bağlamak için bir soru. Kaynakta olmayan bir şey söyleme. Özet yazma.",
     summary: "Bu belgeyi 5-7 maddede özetle. En önemli bulguları öne al.",
     questions: "Bu projede sorulması gereken 8 araştırma sorusu öner: kullanıcı, kullanım bağlamı, ergonomi, malzeme/üretim ve pazar başlıkları altında grupla.",
     gaps: "Bu araştırmada eksik kalan, doğrulanmamış ya da varsayıma dayanan noktaları bul. Her biri için nasıl doğrulanacağını tek cümleyle yaz.",
@@ -2997,7 +3029,7 @@ async function runNoteAI(kind) {
     obsplan: "Bu araştırma için bir gözlem planı hazırla: ## Nerede, ne zaman, kimi (kaç kişi), ## Neye bakmalı (adım adım kullanım, el pozisyonları, zorlanma anları, geçici çözümler, ortam), ## Not şablonu (zaman | ne yaptı | ne fark ettim), ## Fotoğraf ve video için izin hatırlatması. Kısa tut.",
     compare: "Bu inceleme için ## Karşılaştırma kriterleri (6–8 kriter: ölçüler, malzeme, üretim yöntemi, fiyat aralığı, etkileşim, marka dili, güçlü/zayıf yan gibi; projeye göre seç) ve belgede adı geçen ürünleri bu kriterlerle karşılaştırmak için ## Tablo yapısı öner (satır başına ürün; '- Ürün: kriter1 … / kriter2 …'). Bilmediğin ürün verisini uydurma; 'kontrol et' yaz. Sonunda hangi ürünlerin eksik kaldığını söyle.",
   }[kind];
-  const prompt = `Sen bir endüstriyel tasarım öğrencisine yardım eden deneyimli bir tasarım araştırmacısısın. Türkçe yaz. Kısa ve somut ol. Markdown'da yalnızca ## başlık, - madde ve **kalın** kullan.\n\nPROJE: ${p?.name || ""}\nBRIEF: ${p?.brief || "(yok)"}\n\nBELGE:\n"""\n${text || "(belge boş)"}\n"""\n\nGÖREV: ${ask}`;
+  const prompt = `Sen bir endüstriyel tasarım öğrencisine yardım eden deneyimli bir tasarım araştırmacısısın. Türkçe yaz. Kısa ve somut ol. Markdown'da yalnızca ## başlık, - madde ve **kalın** kullan.\n\nPROJE: ${p?.name || ""}\nBRIEF: ${p?.brief || "(yok)"}\n\nÖĞRENCİNİN BELGESİ:\n"""\n${text || "(belge boş)"}\n"""${src}\n\nGÖREV: ${ask}\n\nÖğrencinin öğrenmesi önemli: yapabileceği işi onun yerine yapma, onu bir sonraki adıma yönlendir.`;
   const out = $("#aiOut"); out.innerHTML = `<span class="ai-note">Claude düşünüyor…</span>`; $("#aiInsertRow").hidden = true; AI.noteId = S.openNote;
   if (AI.ctl) AI.ctl.abort(); AI.ctl = new AbortController();
   try {
@@ -3048,7 +3080,9 @@ async function setProjectStage(k) {
   const dates = { ...(p.stageDates || {}) }; if (!dates[k]) dates[k] = todayISO();
   const wasCw = !!CW_STAGES[curStage(p)];
   await updateProject(p.id, { stage: k, stageDates: dates }); renderProcess(); renderClaudeCard();
-  toast(CW_STAGES[k] && !wasCw ? `Proje “${stageName(k)}” aşamasında. Sayfanın en altında “Claude'da devam et” belirdi.` : `Proje “${stageName(k)}” aşamasında`);
+  renderMethods();
+  const ms = (proj().methods || []).filter(x => LIB[x.k] && LIB[x.k][1] === k && !x.done).map(x => LIB[x.k][0]);
+  toast(`Proje “${stageName(k)}” aşamasında.` + (ms.length ? ` Bu aşamanın yöntemleri: ${ms.join(", ")}.` : "") + (CW_STAGES[k] && !wasCw ? ` Sayfanın en altında “Claude'da devam et” belirdi.` : ""));
 }
 async function setItemStage(id, k) {
   const p = proj(); const it = S.items.find(x => x.id === id); if (!p || !it || it.phase === k || !stageName(k)) return;
@@ -3199,7 +3233,7 @@ function cleanPlan(raw, p, due) {
     kilometre: (raw.kilometre || []).filter(m => m && m.t && iso(m.tarih) && m.tarih >= t && m.tarih <= due).map(m => ({ t: String(m.t).slice(0, 80), tarih: m.tarih })).sort((a, b) => a.tarih.localeCompare(b.tarih)).slice(0, 10),
     teslimler: (raw.teslimler || []).map(x => String(x).trim()).filter(Boolean).slice(0, 12).map(x => x.slice(0, 140)),
     notlar: (raw.notlar || []).filter(n => n && n.n && +n.yuzde > 0).slice(0, 10).map(n => ({ n: String(n.n).slice(0, 50), yuzde: Math.round(+n.yuzde) })),
-    yontemler: (raw.yontemler || []).filter((y, i, a) => y && LIB[y.k] && a.findIndex(z => z && z.k === y.k) === i).slice(0, 10).map(y => ({ k: y.k, why: String(y.neden || "").slice(0, 200) })),
+    yontemler: (raw.yontemler || []).filter((y, i, a) => y && LIB[y.k] && a.findIndex(z => z && z.k === y.k) === i).slice(0, 10).map(y => ({ k: y.k, why: String(y.neden || "").slice(0, 200), first: String(y.ilk || "").slice(0, 160) })),
     due, dueFound: !p.due,
   };
 }
@@ -3235,11 +3269,11 @@ KURALLAR
 - kriterler: konseptleri karşılaştırmak için brief'e özgü 4–6 kriter (en fazla 5 kelime). w: 3 = brief'in çekirdeği, 2 = önemli, 1 = artı. Notlandırma varsa ağırlıkları ona göre seç.
 - riskler: en fazla 3 kısa madde. Brief'te belirsiz ya da eksik bir şey varsa (ölçü, kullanıcı, teslim formatı) "Hocaya sor: …" diye yaz.
 - ozet: brief'i nasıl anladığını 1–2 cümleyle yaz.
-- yontemler: aşağıdaki kütüphaneden brief'in gerçekten gerektirdiği 5–9 tasarım yöntemi; "k" anahtar, "neden" bu projede neden (tek cümle). Her proje anket, persona ya da odak grubu gerektirmez; zaman azsa daha az seç. Teslim listesindeki kalemleri (storyboard, teknik çizim, maket…) karşılayan yöntemleri dahil et. Yalnızca bu anahtarları kullan:
+- yontemler: aşağıdaki kütüphaneden brief'in gerçekten gerektirdiği 5–8 tasarım yöntemi, her aşamadan en fazla 2; "k" anahtar, "neden" bu projede öğrenciye ne kazandırır (tek cümle, somut), "ilk" öğrencinin yapay zekâ kullanmadan kendi eliyle yapacağı ilk somut iş (ör. "3 kişiyi evde kahve yaparken izle, 10 not al"). Her proje anket, persona ya da odak grubu gerektirmez; zaman azsa daha az seç. Teslim listesindeki kalemleri (storyboard, teknik çizim, maket…) karşılayan yöntemleri dahil et. Yalnızca bu anahtarları kullan:
 ${libKeysPrompt()}
 
 Yalnızca şu biçimde JSON döndür, başka hiçbir metin yazma:
-{"ozet":"","teslim":"YYYY-MM-DD","kilometre":[{"t":"","tarih":"YYYY-MM-DD"}],"asamalar":[{"k":"${PSTAGES[from][0]}","bas":"YYYY-MM-DD","bit":"YYYY-MM-DD","hedef":""}],"gorevler":[{"t":"","tarih":"YYYY-MM-DD","asama":"${PSTAGES[from][0]}"}],"teslimler":[""],"notlar":[{"n":"","yuzde":20}],"sorular":[""],"kriterler":[{"n":"","w":3}],"riskler":[""],"yontemler":[{"k":"","neden":""}]}`;
+{"ozet":"","teslim":"YYYY-MM-DD","kilometre":[{"t":"","tarih":"YYYY-MM-DD"}],"asamalar":[{"k":"${PSTAGES[from][0]}","bas":"YYYY-MM-DD","bit":"YYYY-MM-DD","hedef":""}],"gorevler":[{"t":"","tarih":"YYYY-MM-DD","asama":"${PSTAGES[from][0]}"}],"teslimler":[""],"notlar":[{"n":"","yuzde":20}],"sorular":[""],"kriterler":[{"n":"","w":3}],"riskler":[""],"yontemler":[{"k":"","neden":"","ilk":""}]}`;
   try {
     const r = await SAMPLE(prompt, { cache: false, modelTier: "default" });
     const m = r.text.match(/\{[\s\S]*\}/); if (!m) throw new Error("parse");
@@ -3261,7 +3295,7 @@ async function applyPlan() {
     .concat(d.gorevler.filter(g => !g.off).map(g => ({ id: rid(), t: g.t, due: g.tarih, done: false, phase: g.asama, plan: true })));
   const patch = { tasks: (p.tasks || []).filter(t => t.done || !t.plan).concat(add), plan: { stages: d.asamalar, ozet: d.ozet, riskler: d.riskler, kilometre: d.kilometre, notlar: d.notlar, at: now() } };
   if (!p.due) patch.due = d.due;
-  if (!d.noM && d.yontemler.length) { const have = new Set((p.methods || []).map(x => x.k)); patch.methods = (p.methods || []).concat(d.yontemler.filter(y => !have.has(y.k)).map(y => ({ k: y.k, why: y.why, done: false }))); }
+  if (!d.noM && d.yontemler.length) { const have = new Set((p.methods || []).map(x => x.k)); patch.methods = (p.methods || []).concat(d.yontemler.filter(y => !have.has(y.k)).map(y => ({ k: y.k, why: y.why, first: y.first || "", done: false }))); }
   if (!d.noT && d.teslimler.length) { const old = p.checklist || []; patch.checklist = d.teslimler.map(t => ({ id: rid(), t, done: !!(old.find(o => o.t === t) || {}).done })); }
   if (!d.noC && d.kriterler.length) { const m = mxOf(p), have = new Set(m.crit.map(c => (c.n || "").toLocaleLowerCase("tr"))); d.kriterler.forEach(c => { if (!have.has(c.n.toLocaleLowerCase("tr"))) m.crit.push({ id: rid(), n: c.n, w: c.w }); }); patch.matrix = m; }
   delete S.drafts[p.id];
@@ -3275,11 +3309,11 @@ async function applyPlan() {
 }
 /* brief file → text */
 const PDFJS = ["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"];
-async function pdfToText(file) {
+async function pdfToText(file, maxPages = 15) {
   await loadScript(PDFJS[0]); await loadScript(PDFJS[1]);
   const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = PDFJS[1];
   const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  let out = ""; const n = Math.min(pdf.numPages, 15);
+  let out = ""; const n = Math.min(pdf.numPages, maxPages);
   for (let i = 1; i <= n; i++) { const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); out += tc.items.map(it => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n\n"; }
   return { text: out.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim(), pdf };
 }
@@ -3294,6 +3328,35 @@ async function imagesToText(blobs) {
   if (!lim || !lim.images) throw { code: "no_images" };
   const r = await SAMPLE(`Ekteki görsel(ler) bir tasarım projesinin brief'i. İçindeki metni aslına sadık kalarak düz metne aktar (metin hangi dildeyse o dilde). Başlıkları ayrı satıra yaz, maddeler için "- " kullan. Yorum ya da açıklama ekleme. Okunamayan yere [okunamadı] yaz.`, { images: blobs.slice(0, Math.max(1, lim.images.maxCount || 3)), cache: false });
   return r.text.trim();
+}
+/* Research PDF: the file is kept (synced like images), its text is read for Claude, and a document
+   opens where the student writes what they learned in their own words. */
+async function addResearchPdfs(files) {
+  const p = proj(); if (!p) return;
+  let last = null;
+  for (const f of files) {
+    if (!(f.type === "application/pdf" || /\.pdf$/i.test(f.name))) { toast(`${f.name}: yalnızca PDF yüklenebilir.`); continue; }
+    if (f.size > 15 * 1024 * 1024) { toast(`${f.name} 15 MB'tan büyük. Küçültüp tekrar dene.`); continue; }
+    prog(`${f.name} okunuyor…`);
+    let text = "", pages = 0;
+    try { const r = await pdfToText(f, 40); text = r.text; pages = r.pdf.numPages; } catch {}
+    let asset;
+    try { asset = (await LocalAssets.upload(f)).id; } catch { prog(); toast("PDF kaydedilemedi; cihazda yer kalmamış olabilir."); continue; }
+    const title = f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 120) || "PDF kaynak";
+    const html = `<h1>${esc(title)}</h1><p><i>PDF kaynak · ${pages || "?"} sayfa</i></p><h2>Künye</h2><p>Yazar, yıl, yayın / site: …</p><h2>Neden okuyorum?</h2><p>Bu kaynaktan ne öğrenmek istiyorum? …</p><h2>Öğrendiklerim (kendi cümlelerimle)</h2><ul><li>…</li></ul><h2>Önemli alıntılar (sayfa no ile)</h2><blockquote>“…” (s. …)</blockquote><h2>Projeme etkisi</h2><p>…</p>`;
+    const id = rid();
+    const doc = { kind: "note", phase: curStage(p), title, html, method: "literatur", pdf: { asset, name: f.name, size: f.size, pages }, pdfText: text.slice(0, 40000), createdAt: now(), updatedAt: now() };
+    S.items.push({ id, ...doc });
+    try { await itemDoc(p.id, id).set(doc); last = id; } catch { toast("Belge oluşturulamadı."); }
+  }
+  prog(); updateTabCounts();
+  if (last) { openItem(last); toast(files.length > 1 ? "PDF'ler eklendi" : "PDF eklendi. Okuyup öğrendiklerini kendi cümlelerinle yaz."); }
+}
+function openNotePdf() {
+  const n = S.items.find(x => x.id === S.openNote), url = n && n.pdf && assetUrl(n.pdf.asset);
+  if (!url) { toast("PDF bu cihazda henüz yok; eşitleme bitince tekrar dene."); return; }
+  const w = window.open(URL.createObjectURL(dataURLToBlob(url)), "_blank");
+  if (!w) toast("Tarayıcı yeni sekmeyi engelledi."); else w.opener = null;
 }
 async function loadBriefFile(file) {
   const p = proj(); if (!p || !file) return;
@@ -3913,6 +3976,8 @@ const ACT = {
   learn: () => go({ view: "learn" }),
   guide: () => { S.guidePid = null; S.guideFocus = null; go({ view: "guide" }); },
   "m-info": b => openGuide(b.dataset.k),
+  "pdf-pick": () => $("#pdfPick")?.click(),
+  "pdf-open": () => openNotePdf(),
   "g-stage": b => { S.guideStage = b.dataset.s; document.querySelectorAll(".g-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); renderGuide(); },
   "g-add": b => guideAdd(b.dataset.k),
   "learn-del": async el => { if (!armed(el, "Sil?")) return; try { await learnCol().doc(el.dataset.id).delete(); } catch { toast("Silinemedi."); } },
@@ -3977,6 +4042,7 @@ document.addEventListener("change", e => {
   if (t.id === "ptitle") { updateProject(S.route.pid, { name: t.value.trim() || "Adsız proje" }); renderSide(); }
   if (t.id === "pdue" || t.id === "planDue") { const p = proj(); if (p) p.due = t.value; updateProject(S.route.pid, { due: t.value }); fillHeader(proj(), true); if (S.route.tab === "plan") renderPlan(); }
   if (t.id === "briefFile") { const f = t.files[0]; t.value = ""; if (f) loadBriefFile(f); }
+  if (t.id === "pdfPick") { const fs = [...t.files]; t.value = ""; if (fs.length) addResearchPdfs(fs); }
   if (t.id === "csvPick") { const f = t.files[0]; t.value = ""; if (f) loadSurveyCsv(f); }
   if (t.name === "aimode" || t.id === "setKey" || t.id === "setModel") {
     const c = AICFG();
