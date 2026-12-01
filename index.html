@@ -874,6 +874,12 @@ h1,h2,h3{font-stretch:normal;letter-spacing:-.02em}
 .g-ex{background:var(--fill);border-radius:10px;padding:8px 10px;color:var(--ink-2)}
 .g-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
 .g-have{font-size:13px;color:var(--accent);font-weight:600}
+.cw-for .eyebrow{display:block;margin:2px 0 6px}
+.cw-for .chip{cursor:pointer;color:var(--ink)}
+.cw-for .chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.cw-proj{margin-top:8px;font-size:13px;color:var(--ink-2)}
+.cw-proj summary{cursor:pointer;font-weight:600}
+.cw-proj ol{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;line-height:1.45}
 .m-first{display:block;color:var(--accent)!important;font-weight:500;white-space:normal!important}
 .m-lead{margin:0 4px 8px;font-size:13px;color:var(--ink-2);line-height:1.45}
 .m-more{margin-top:12px}
@@ -2473,6 +2479,27 @@ const CW_STAGES = {
   maket: "Maket zamanı. Claude 1:1 maketin yapım planını, fotoğraf ve video çekimini hazırlamana yardım eder.",
   final: "Teslim zamanı. Claude eksiklerini, pafta metinlerini ve teknik çizimlerini kontrol etmene yardım eder.",
 };
+/* Before Geliştirme the card shows up once there is something to carry over (material piled up or a
+   date is near), so a student can prepare for an ara jüri or kritik straight from research. */
+const CW_LINE = {
+  arastirma: "Araştırmanı Claude'la tartış: bulguları kriterlere çevir, eksikleri bul, sunuma hazırlan.",
+  konsept: "Konseptlerini Claude'la tartış: eleştirsin, kıyaslasın, seçimini savunmana yardım etsin.",
+  ...CW_STAGES,
+};
+/* Upcoming fixed dates the student may be preparing for: plan milestones, dated tasks, final due. */
+function cwDates(p) {
+  const t = todayISO(), out = [];
+  ((p.plan && p.plan.kilometre) || []).forEach(m => m.t && m.tarih >= t && out.push({ t: m.t, d: m.tarih }));
+  (p.tasks || []).forEach(x => !x.done && x.due && x.due >= t && /jüri|juri|kritik|sunum|teslim|pafta|present/i.test(x.t) && out.push({ t: x.t, d: x.due }));
+  if (p.due && p.due >= t) out.push({ t: "Final teslim", d: p.due });
+  return out.filter((x, i, a) => a.findIndex(y => y.t.toLocaleLowerCase("tr") === x.t.toLocaleLowerCase("tr")) === i).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4);
+}
+const CW_FOR = ["Ara jüri", "Kritik", "Sunum", "Teslim"];
+function cwForLine(p) {
+  const f = (S.cwFor || {})[p.id]; if (!f) return "";
+  const n = f.d ? daysLeft(f.d) : null;
+  return `\nYAKLAŞAN: ${f.t}${f.d ? ` — ${f.d}${n !== null ? ` (${n} gün kaldı)` : ""}` : ""}. Bu oturumda buna hazırlanıyorum. Projeyi bütün olarak ele al; önce bu tarihe kadar neyin hazır olması gerektiğini (brief'teki teslim istekleri ve kritiklerime göre) kısaca çıkar, sonra eksiklerden başlayalım.\n`;
+}
 function handoffMessage(p) {
   const [nm, focus] = STAGE_FOCUS[curStage(p)] || STAGE_FOCUS.arastirma;
   return `${WORK_PROMPT}
@@ -2482,8 +2509,35 @@ function handoffMessage(p) {
 ${projectContext(p)}
 
 BU OTURUMUN ODAĞI (${nm} aşaması): ${focus}
-${S.cwPack === p.id ? `\nEKTE: "${safeName(p.name || "Proje")}_Claude_paketi.zip" — brief, süreç, kritikler ve araştırma PDF'leri, eskiz PNG'leri ve pano görselleri. Önce içeriğini kısaca listele ve açamadığın dosya varsa söyle.\n` : ""}
+${cwForLine(p)}${S.cwPack === p.id ? `\nPROJE DOSYALARI: "${safeName(p.name || "Proje")}_Claude_paketi" içindeki dosyaları ekledim ya da bu Claude projesinin bilgisine yükledim. En güncel ve eksiksiz kayıt 01_PROJE_BILGISI.md'dir; brief, araştırma belgelerimin tam metni, kaynak PDF'ler, kararlar ve kritikler oradadır. Önce neleri görebildiğini kısaca listele, açamadığın dosya varsa söyle.\n` : ""}
 BUGÜN YAPMAK İSTEDİĞİM: ${(S.cwGoal || "").trim() || "(yazmadım; özete ve aşamaya bakıp önce neyle başlamamız gerektiğini öner ve bana sor)"}`;
+}
+/* One text file with everything written in the notebook: easiest for Claude to read and to keep in a
+   Claude project's knowledge. */
+function noteText(n) {
+  const d = document.createElement("div");
+  d.innerHTML = sanitize(n.html || "").replace(/<h([1-3])[^>]*>/gi, (m, l) => "\n\n" + "#".repeat(+l + 2) + " ").replace(/<li[^>]*>/gi, "\n- ").replace(/<blockquote[^>]*>/gi, "\n> ").replace(/<\/(p|h[1-6]|li|blockquote|div|ul|ol)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n");
+  return (d.textContent || "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+async function projectKnowledge(p) {
+  const items = await getItems(p.id), L = [`# ${p.name || "Proje"} · Stüdyo Defteri proje bilgisi`, `Hazırlanma: ${todayISO()} · Aşama: ${stageName(curStage(p))}${p.course ? " · Ders: " + p.course : ""}${p.due ? " · Final: " + p.due : ""}`];
+  if ((p.brief || "").trim()) L.push("", "## Brief", p.brief.trim());
+  const st = (p.plan && p.plan.stages) || [], km = (p.plan && p.plan.kilometre) || [];
+  if (st.length || km.length) L.push("", "## Plan", ...st.map(s => `- ${stageName(s.k)}: ${s.bas} → ${s.bit}${s.hedef ? " — " + s.hedef : ""}`), ...km.map(m => `- Sabit tarih: ${m.t} (${m.tarih})`));
+  if ((p.checklist || []).length) L.push("", "## Teslim listesi", ...p.checklist.map(c => `- [${c.done ? "x" : " "}] ${c.t}`));
+  if ((p.tasks || []).length) L.push("", "## Görevler", ...p.tasks.map(t => `- [${t.done ? "x" : " "}] ${t.t}${t.due ? " (" + t.due + ")" : ""}`));
+  if ((p.decisions || []).length) L.push("", "## Onaylı kararlar", ...p.decisions.map(d => `- [${d.date}] ${d.t}${d.why ? " — " + d.why : ""}`));
+  const ms = (p.methods || []).filter(x => LIB[x.k]);
+  if (ms.length) L.push("", "## Kullandığım / planladığım yöntemler", ...ms.map(x => `- [${x.done ? "x" : " "}] ${LIB[x.k][0]} (${stageName(LIB[x.k][1])})${x.why ? " — " + x.why : ""}`));
+  const sn = p.stageNotes || {}; if (Object.values(sn).some(Boolean)) L.push("", "## Aşama notlarım", ...PSTAGES.filter(([k]) => sn[k]).map(([k, l]) => `- ${l}: ${sn[k]}`));
+  const notes = items.filter(i => i.kind === "note").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  notes.forEach(n => { L.push("", `## Araştırma belgesi: ${n.title || "Belge"}${n.method && METHODS[n.method] ? " (" + METHODS[n.method][0] + ")" : ""}`, noteText(n) || "(boş)"); if (n.pdfText) L.push("", `### Kaynak PDF metni: ${n.pdf.name} (otomatik okundu, ilk 40 sayfa)`, n.pdfText); });
+  const crits = items.filter(i => i.kind === "crit").sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  if (crits.length) L.push("", "## Kritikler", ...crits.map(c => `- [${c.date || "?"}] ${c.stage || ""}${c.by ? " · " + c.by : ""}: ${(c.text || "").replace(/\s+/g, " ")}${(c.actions || []).length ? " | Yapılacaklar: " + c.actions.map(a => (a.done ? "✓ " : "") + a.t).join("; ") : ""}`));
+  const sk = items.filter(i => i.kind === "sketch"); if (sk.length) L.push("", "## Eskizler (görseller Eskizler klasöründe)", ...sk.map(s => `- ${s.title || "Eskiz"}${s.note ? ": " + s.note.replace(/\s+/g, " ") : ""}`));
+  const im = items.filter(i => i.kind === "image"); if (im.length) L.push("", `## Pano: ${im.length} görsel (Pano klasöründe)${im.some(i => i.ai) ? "; YZ ile üretilenler işaretli" : ""}`, ...im.filter(i => i.caption || i.ai).map(i => `- ${i.caption || "Görsel"}${i.ai ? " [YZ]" : ""}`));
+  const lc = (LEARN.cards || []).filter(c => c.src && c.src.pid === p.id); if (lc.length) L.push("", "## Bu projede öğrendiğim kavramlar", ...lc.map(c => `- ${c.t}: ${c.d || ""}`));
+  return { text: L.join("\n"), items };
 }
 async function claudePack() {
   const p = proj(); if (!p || PROG.busy) return;
@@ -2493,9 +2547,12 @@ async function claudePack() {
     await loadScript(CDN.zip);
     const zip = new window.JSZip();
     S.cwPack = p.id;
-    zip.file("00_CLAUDE_OKU.md", handoffMessage(p));
-    if ((p.brief || "").trim()) zip.file("01_BRIEF.txt", p.brief);
-    await addProjectToZip(zip, p, new Set(["00_CLAUDE_OKU.md", "01_BRIEF.txt"]));
+    zip.file("00_CLAUDE_OKU.md", `${WORK_PROMPT}\n\n---\n\nBu klasör ${p.name || "projemin"} Stüdyo Defteri kaydıdır (${todayISO()}). En güncel ve eksiksiz metin 01_PROJE_BILGISI.md'dir. Eskizler, pano görselleri, kaynak PDF'ler ve PDF dökümler klasörlerde.\n\n${projectContext(p)}`);
+    const kn = await projectKnowledge(p);
+    zip.file("01_PROJE_BILGISI.md", kn.text);
+    const pdfs = kn.items.filter(i => i.kind === "note" && i.pdf && i.pdf.asset);
+    if (pdfs.length) { const f = zip.folder("Kaynak PDF'ler"), used = new Set(); for (const n of pdfs) { const b = await fetchAsset(n.pdf.asset); if (b) f.file(uniqName(used, safeName(n.pdf.name.replace(/\.pdf$/i, "")), ".pdf"), b); } }
+    await addProjectToZip(zip, p, new Set(["00_CLAUDE_OKU.md", "01_PROJE_BILGISI.md", "Kaynak PDF'ler"]));
     prog("Paketleniyor…");
     const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
     prog(); await saveFile(safeName(p.name || "Proje") + "_Claude_paketi.zip", blob);
@@ -2514,19 +2571,27 @@ async function claudeGo() {
 }
 function renderClaudeCard() {
   const box = $("#cwCard"), p = proj(); if (!box || !p) return;
-  const line = CW_STAGES[curStage(p)];
-  if (!line) { box.innerHTML = ""; return; }
+  const cur = curStage(p), dates = cwDates(p);
+  const show = CW_STAGES[cur] || S.items.length >= 3 || dates.some(x => daysLeft(x.d) <= 21) || p.cwAt;
+  if (!show) { box.innerHTML = ""; return; }
   if (box.contains(document.activeElement)) return;
-  const packed = S.cwPack === p.id, went = p.cwAt && now() - p.cwAt < 30 * 864e5;
+  const packed = S.cwPack === p.id, went = p.cwAt && now() - p.cwAt < 30 * 864e5, f = (S.cwFor || {})[p.id];
+  const chips = [...dates.map(x => ({ t: x.t, d: x.d })), ...CW_FOR.filter(t => !dates.some(x => x.t.toLocaleLowerCase("tr").includes(t.toLocaleLowerCase("tr")))).map(t => ({ t, d: "" }))];
   box.innerHTML = `<section class="card cw-card">
-    <div class="cw-top"><span class="cw-ic">${ICON.spark}</span><div><h2>Claude'da devam et</h2><p>${esc(line)}</p></div></div>
-    <input class="inp" id="cwGoal" value="${esc(S.cwGoal || "")}" oninput="S.cwGoal=this.value" placeholder="Bugün ne yapmak istiyorsun? ör. zarfın kesitini netleştirmek" maxlength="300" autocomplete="off">
+    <div class="cw-top"><span class="cw-ic">${ICON.spark}</span><div><h2>Claude'da devam et</h2><p>${esc(CW_LINE[cur] || "")}</p></div></div>
+    <div class="cw-for"><span class="eyebrow">Neye hazırlanıyorsun? <span class="muted">(isteğe bağlı)</span></span><div class="chips">${chips.map((c, i) => `<button class="chip" data-act="cw-for" data-i="${i}" data-t="${esc(c.t)}" data-d="${c.d}" aria-pressed="${!!f && f.t === c.t}">${esc(c.t)}${c.d ? ` <span>${daysLeft(c.d)} gün</span>` : ""}</button>`).join("")}</div></div>
+    <input class="inp" id="cwGoal" value="${esc(S.cwGoal || "")}" oninput="S.cwGoal=this.value" placeholder="Bugün ne yapmak istiyorsun? ör. araştırma bulgularımı 3 paftalık bir hikâyeye çevirmek" maxlength="300" autocomplete="off">
     <button class="btn primary cw-go" data-act="cw-go">Claude'a geç</button>
-    <p class="ai-note cw-how">Projenin özeti ve yazdığın iş tek mesaj olarak kopyalanır ve Claude açılır. Orada yapıştırıp göndermen yeter.</p>
+    <p class="ai-note cw-how">Projenin özeti, neye hazırlandığın ve yazdığın iş tek mesaj olarak kopyalanır, Claude yeni sekmede açılır. Orada yapıştırıp göndermen yeter.</p>
     <div class="cw-more">
-      <button class="linkbtn" data-act="cw-pack">${packed ? "✓ Eskiz ve belgeler indirildi (zip)" : "Eskiz ve belgelerini de göstermek için zip indir"}</button>
+      <button class="linkbtn" data-act="cw-pack">${packed ? "✓ Tüm proje bilgileri indirildi" : "Tüm proje bilgilerini indir (belgeler, PDF'ler, eskizler)"}</button>
       ${went ? `<button class="linkbtn" data-act="cw-reply">Claude'un önerdiklerini deftere al</button>` : ""}
     </div>
+    <details class="cw-proj"><summary>Her seferinde yüklememek için: Claude'da proje aç</summary>
+      <ol><li>“Tüm proje bilgilerini indir”e bas ve zip'i aç.</li>
+        <li>claude.ai'da <b>Projeler → Yeni proje</b> aç, adını projenin adı yap (ör. “${esc(p.name || "Proje")}”). Ara jüri ya da kritik adı verme; proje bütün süreci tutar.</li>
+        <li><b>01_PROJE_BILGISI.md</b>'yi ve istediğin eskiz, PDF ve görselleri projenin bilgi alanına yükle.</li>
+        <li>Her hazırlık için o projede <b>yeni sohbet</b> aç (ara jüri, kritik, final…) ve buradaki “Claude'a geç” mesajını yapıştır. Defterde çok şey değiştiyse paketi yeniden indirip 01_PROJE_BILGISI.md'yi güncelle.</li></ol></details>
   </section>`;
 }
 function replySheet(fallbackMsg) {
@@ -3977,6 +4042,7 @@ const ACT = {
   guide: () => { S.guidePid = null; S.guideFocus = null; go({ view: "guide" }); },
   "m-info": b => openGuide(b.dataset.k),
   "pdf-pick": () => $("#pdfPick")?.click(),
+  "cw-for": b => { const p = proj(); if (!p) return; S.cwFor = S.cwFor || {}; const on = b.getAttribute("aria-pressed") === "true"; S.cwFor[p.id] = on ? null : { t: b.dataset.t, d: b.dataset.d }; b.closest(".chips").querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", !on && c === b)); },
   "pdf-open": () => openNotePdf(),
   "g-stage": b => { S.guideStage = b.dataset.s; document.querySelectorAll(".g-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); renderGuide(); },
   "g-add": b => guideAdd(b.dataset.k),
