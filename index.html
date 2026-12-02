@@ -1171,6 +1171,8 @@ const Sync = (() => {
   }
   function connect(silent = false) {
     if (!cid()) { toast("Önce Ayarlar'a Google istemci kimliğini gir."); go({ view: "settings" }); return; }
+    // Google only accepts the registered https address; a page opened as a file (or another host) is refused.
+    if (location.protocol !== "https:") { if (!silent) { toast("Google bağlantısı yalnızca sitenin kendi adresinde çalışır. O adres açılıyor; işlemi orada tekrarla."); setTimeout(() => window.open("https://iremsn.github.io/studyo-defteri/" + (location.hash || ""), "_blank"), 1200); } return; }
     const st = rid(); lsSet("sd-gstate", st); lsSet("sd-gtry", now());
     const q = { client_id: cid(), redirect_uri: redirectUri(), response_type: "token", scope: wantDoc() ? SCOPE + " " + DOC_SCOPE : SCOPE, include_granted_scopes: "true", state: st + "|" + (location.hash || "#home") };
     if (silent) q.prompt = "none";
