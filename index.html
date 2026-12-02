@@ -879,6 +879,9 @@ h1,h2,h3{font-stretch:normal;letter-spacing:-.02em}
 .cw-for .chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .cw-proj{margin-top:8px;font-size:13px;color:var(--ink-2)}
 .cw-proj summary{cursor:pointer;font-weight:600}
+.cw-auto{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:8px 0 4px}
+.cw-auto small{flex-basis:100%;font-size:12.5px;color:var(--ink-2);line-height:1.4}
+.cw-auto .g-have+small{flex-basis:auto}
 .cw-proj ol{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;line-height:1.45}
 .m-first{display:block;color:var(--accent)!important;font-weight:500;white-space:normal!important}
 .m-lead{margin:0 4px 8px;font-size:13px;color:var(--ink-2);line-height:1.45}
@@ -1148,6 +1151,11 @@ const LocalAssets = (() => {
 const GOOGLE_CLIENT_ID = "388205885492-147rl8lhuqrpgek57i9a8283qgrnlkvq.apps.googleusercontent.com"; // OAuth Web client id; can also be entered in Settings
 const Sync = (() => {
   const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+  // Optional, only after the student turns on "keep Claude's project file updated": lets the app create
+  // and update files it made itself in a visible "Stüdyo Defteri" Drive folder (nothing else in Drive).
+  const DOC_SCOPE = "https://www.googleapis.com/auth/drive.file";
+  const wantDoc = () => !!lsGet("sd-gdoc", false);
+  const hasDoc = () => String(lsGet("sd-gscope", "")).includes("drive.file");
   let busy = false, again = false, dirtyFlag = false, state = "off", lastAt = 0, errMsg = "";
   const cid = () => lsGet("sd-gcid", "") || GOOGLE_CLIENT_ID;
   const tok = () => { const t = lsGet("sd-gtok", null); return t && t.e > now() + 60e3 ? t.t : null; };
@@ -1164,7 +1172,7 @@ const Sync = (() => {
   function connect(silent = false) {
     if (!cid()) { toast("Önce Ayarlar'a Google istemci kimliğini gir."); go({ view: "settings" }); return; }
     const st = rid(); lsSet("sd-gstate", st); lsSet("sd-gtry", now());
-    const q = { client_id: cid(), redirect_uri: redirectUri(), response_type: "token", scope: SCOPE, include_granted_scopes: "true", state: st + "|" + (location.hash || "#home") };
+    const q = { client_id: cid(), redirect_uri: redirectUri(), response_type: "token", scope: wantDoc() ? SCOPE + " " + DOC_SCOPE : SCOPE, include_granted_scopes: "true", state: st + "|" + (location.hash || "#home") };
     if (silent) q.prompt = "none";
     location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams(q));
   }
@@ -1177,7 +1185,7 @@ const Sync = (() => {
     history.replaceState(null, "", location.pathname + (back && back.startsWith("#") && !back.includes("access_token") ? back : "#home"));
     if (st !== lsGet("sd-gstate", null)) return;
     lsSet("sd-gstate", null);
-    if (q.get("access_token")) { lsSet("sd-gtok", { t: q.get("access_token"), e: now() + (+q.get("expires_in") || 3600) * 1000 }); lsSet("sd-drive", true); }
+    if (q.get("access_token")) { lsSet("sd-gtok", { t: q.get("access_token"), e: now() + (+q.get("expires_in") || 3600) * 1000 }); lsSet("sd-drive", true); lsSet("sd-gscope", q.get("scope") || ""); }
     else if (q.get("error") && q.get("error") !== "interaction_required" && q.get("error") !== "login_required" && q.get("error") !== "consent_required") setTimeout(() => toast("Google bağlantısı kurulamadı: " + q.get("error")), 600);
   }
   function disconnect() { const t = lsGet("sd-gtok", null); if (t) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(t.t), { method: "POST" }).catch(() => {}); lsSet("sd-gtok", null); lsSet("sd-drive", false); setState("off"); }
@@ -1228,6 +1236,7 @@ const Sync = (() => {
       if (remoteStale || dirtyFlag) { dirtyFlag = false; await put("studyo-db.json", new Blob([JSON.stringify(LocalDB.state())], { type: "application/json" }), dbFile && dbFile.id); }
       if (gotNew) LocalDB.emit();
       lastAt = now(); setState("ok");
+      if (hasDoc() && typeof kdocSync === "function") setTimeout(() => kdocSync().catch(() => {}), 0);
     } catch (e) {
       if (e && e.code === "auth") setState("auth");
       else if (e && e.code === "offline") setState("offline");
@@ -1246,7 +1255,8 @@ const Sync = (() => {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { LocalDB.flush(); if (dirtyFlag) run(); } else run(); });
     window.addEventListener("online", run);
   }
-  return { on, connect, disconnect, handleRedirect, run, dirty, start, cid, info: () => ({ state, lastAt, errMsg, hasToken: !!tok() }) };
+  function connectDoc() { lsSet("sd-gdoc", true); connect(false); }
+  return { on, connect, connectDoc, hasDoc, api, disconnect, handleRedirect, run, dirty, start, cid, info: () => ({ state, lastAt, errMsg, hasToken: !!tok() }) };
 })();
 
 /* ---------- state ---------- */
@@ -2509,7 +2519,7 @@ function handoffMessage(p) {
 ${projectContext(p)}
 
 BU OTURUMUN ODAĞI (${nm} aşaması): ${focus}
-${cwForLine(p)}${S.cwPack === p.id ? `\nPROJE DOSYALARI: "${safeName(p.name || "Proje")}_Claude_paketi" içindeki dosyaları ekledim ya da bu Claude projesinin bilgisine yükledim. En güncel ve eksiksiz kayıt 01_PROJE_BILGISI.md'dir; brief, araştırma belgelerimin tam metni, kaynak PDF'ler, kararlar ve kritikler oradadır. Önce neleri görebildiğini kısaca listele, açamadığın dosya varsa söyle.\n` : ""}
+${cwForLine(p)}${p.kdoc && p.kdoc.on && p.kdoc.id ? `\nPROJE BİLGİSİ: Bu Claude projesinin bilgisinde "${kdocName(p)}" belgesi varsa en güncel ve eksiksiz kayıt odur (brief, araştırma belgelerimin tam metni, kaynak PDF metinleri, kararlar, kritikler). Bu mesajdaki özetle çelişirse belgeye güven.\n` : ""}${S.cwPack === p.id ? `\nPROJE DOSYALARI: "${safeName(p.name || "Proje")}_Claude_paketi" içindeki dosyaları ekledim ya da bu Claude projesinin bilgisine yükledim. En güncel ve eksiksiz kayıt 01_PROJE_BILGISI.md'dir; brief, araştırma belgelerimin tam metni, kaynak PDF'ler, kararlar ve kritikler oradadır. Önce neleri görebildiğini kısaca listele, açamadığın dosya varsa söyle.\n` : ""}
 BUGÜN YAPMAK İSTEDİĞİM: ${(S.cwGoal || "").trim() || "(yazmadım; özete ve aşamaya bakıp önce neyle başlamamız gerektiğini öner ve bana sor)"}`;
 }
 /* One text file with everything written in the notebook: easiest for Claude to read and to keep in a
@@ -2538,6 +2548,49 @@ async function projectKnowledge(p) {
   const im = items.filter(i => i.kind === "image"); if (im.length) L.push("", `## Pano: ${im.length} görsel (Pano klasöründe)${im.some(i => i.ai) ? "; YZ ile üretilenler işaretli" : ""}`, ...im.filter(i => i.caption || i.ai).map(i => `- ${i.caption || "Görsel"}${i.ai ? " [YZ]" : ""}`));
   const lc = (LEARN.cards || []).filter(c => c.src && c.src.pid === p.id); if (lc.length) L.push("", "## Bu projede öğrendiğim kavramlar", ...lc.map(c => `- ${c.t}: ${c.d || ""}`));
   return { text: L.join("\n"), items };
+}
+/* Keeps a Google Doc "<project> · Claude proje bilgisi" in the student's Drive up to date after each
+   sync, for projects where it's turned on. Added once to a Claude project from Drive, it never needs
+   re-uploading. */
+const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length; };
+const kdocName = p => `${p.name || "Proje"} · Claude proje bilgisi (Stüdyo Defteri)`;
+let KDOC_BUSY = false;
+async function kdocFolder() {
+  let id = lsGet("sd-kfolder", "");
+  if (id) { try { const j = await (await Sync.api(`/drive/v3/files/${id}?fields=id,trashed`)).json(); if (!j.trashed) return id; } catch {} }
+  const j = await (await Sync.api("/drive/v3/files?fields=id", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Stüdyo Defteri", mimeType: "application/vnd.google-apps.folder" }) })).json();
+  lsSet("sd-kfolder", j.id); return j.id;
+}
+async function kdocSync(force) {
+  if (KDOC_BUSY || !Sync.on() || !Sync.hasDoc()) return;
+  KDOC_BUSY = true;
+  try {
+    for (const p of S.projects.filter(x => x.kdoc && x.kdoc.on)) {
+      const { text } = await projectKnowledge(p); const h = strHash(text);
+      if (!force && p.kdoc.id && p.kdoc.h === h) continue;
+      const body = new Blob([text], { type: "text/plain" });
+      let id = p.kdoc.id;
+      if (id) { try { await Sync.api(`/upload/drive/v3/files/${id}?uploadType=media&fields=id`, { method: "PATCH", body }); await Sync.api(`/drive/v3/files/${id}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: kdocName(p) }) }); } catch (e) { if (e && e.code !== "http") throw e; id = null; } }
+      if (!id) {
+        const fd = new FormData();
+        fd.append("metadata", new Blob([JSON.stringify({ name: kdocName(p), mimeType: "application/vnd.google-apps.document", parents: [await kdocFolder()] })], { type: "application/json" }));
+        fd.append("file", body);
+        id = (await (await Sync.api("/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", body: fd })).json()).id;
+      }
+      await updateProject(p.id, { kdoc: { on: true, id, h, at: now() } });
+    }
+  } finally { KDOC_BUSY = false; if (S.route.view === "project") renderClaudeCard(); }
+}
+async function kdocToggle() {
+  const p = proj(); if (!p) return;
+  if (p.kdoc && p.kdoc.on) { await updateProject(p.id, { kdoc: { ...p.kdoc, on: false } }); renderClaudeCard(); toast("Otomatik güncelleme kapatıldı. Drive'daki belge yerinde duruyor."); return; }
+  if (!Sync.on()) { toast("Önce Ayarlar'dan Google Drive'a bağlan."); go({ view: "settings" }); return; }
+  await updateProject(p.id, { kdoc: { ...(p.kdoc || {}), on: true } });
+  if (!Sync.hasDoc()) { toast("Google bir kez izin isteyecek: uygulama yalnızca kendi oluşturduğu belgeyi yazabilir."); setTimeout(() => Sync.connectDoc(), 900); return; }
+  prog("Drive'a yazılıyor…");
+  try { await kdocSync(true); toast("Belge Drive'da hazır. Şimdi Claude projesine ekle."); }
+  catch (e) { toast("Drive'a yazılamadı: " + ((e && e.message) || (e && e.code) || "bilinmeyen hata")); }
+  finally { prog(); renderClaudeCard(); }
 }
 async function claudePack() {
   const p = proj(); if (!p || PROG.busy) return;
@@ -2587,11 +2640,15 @@ function renderClaudeCard() {
       <button class="linkbtn" data-act="cw-pack">${packed ? "✓ Tüm proje bilgileri indirildi" : "Tüm proje bilgilerini indir (belgeler, PDF'ler, eskizler)"}</button>
       ${went ? `<button class="linkbtn" data-act="cw-reply">Claude'un önerdiklerini deftere al</button>` : ""}
     </div>
-    <details class="cw-proj"><summary>Her seferinde yüklememek için: Claude'da proje aç</summary>
-      <ol><li>“Tüm proje bilgilerini indir”e bas ve zip'i aç.</li>
-        <li>claude.ai'da <b>Projeler → Yeni proje</b> aç, adını projenin adı yap (ör. “${esc(p.name || "Proje")}”). Ara jüri ya da kritik adı verme; proje bütün süreci tutar.</li>
-        <li><b>01_PROJE_BILGISI.md</b>'yi ve istediğin eskiz, PDF ve görselleri projenin bilgi alanına yükle.</li>
-        <li>Her hazırlık için o projede <b>yeni sohbet</b> aç (ara jüri, kritik, final…) ve buradaki “Claude'a geç” mesajını yapıştır. Defterde çok şey değiştiyse paketi yeniden indirip 01_PROJE_BILGISI.md'yi güncelle.</li></ol></details>
+    ${(() => { const k = p.kdoc || {}, on = !!k.on, ready = on && k.id;
+      return `<details class="cw-proj"${on ? " open" : ""}><summary>Her seferinde yüklememek için: Claude'da proje aç</summary>
+      <div class="cw-auto">${ready ? `<span class="g-have">✓ Drive'da kendiliğinden güncelleniyor</span><small>Son güncelleme ${new Date(k.at || now()).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small><a class="btn sm" href="https://docs.google.com/document/d/${esc(k.id)}" target="_blank" rel="noopener">Belgeyi aç</a><button class="linkbtn" data-act="kdoc-toggle">Kapat</button>`
+        : on ? `<span class="ai-note">Drive izni bekleniyor ya da ilk yazım sürüyor.</span><button class="btn sm primary" data-act="kdoc-toggle">Tekrar dene</button>`
+        : `<button class="btn sm primary" data-act="kdoc-toggle">Proje bilgisini Drive'da güncel tut</button><small>Defterdeki her şey (brief, araştırmalar, PDF metinleri, kararlar, kritikler) Drive'ındaki “Stüdyo Defteri” klasöründe tek bir Google belgesine yazılır ve sen çalıştıkça kendiliğinden güncellenir.</small>`}</div>
+      <ol><li>claude.ai'da <b>Projeler → Yeni proje</b> aç, adını projenin adı yap (“${esc(p.name || "Proje")}”). Ara jüri ya da kritik adı verme; proje bütün süreci tutar.</li>
+        <li>Projenin bilgi alanında <b>+ → Google Drive</b>'dan “${esc(kdocName(p))}” belgesini seç.${ready ? "" : " (Drive'ı kullanmak istemezsen “Tüm proje bilgilerini indir”deki 01_PROJE_BILGISI.md'yi yükle; o zaman değişince yeniden yüklemen gerekir.)"}</li>
+        <li>İstersen eskiz, PDF ve görselleri de ekle (zip'te var).</li>
+        <li>Her hazırlık için o projede <b>yeni sohbet</b> aç (ara jüri, kritik, final…) ve buradaki “Claude'a geç” mesajını yapıştır.</li></ol></details>`; })()}
   </section>`;
 }
 function replySheet(fallbackMsg) {
@@ -4042,6 +4099,7 @@ const ACT = {
   guide: () => { S.guidePid = null; S.guideFocus = null; go({ view: "guide" }); },
   "m-info": b => openGuide(b.dataset.k),
   "pdf-pick": () => $("#pdfPick")?.click(),
+  "kdoc-toggle": () => kdocToggle(),
   "cw-for": b => { const p = proj(); if (!p) return; S.cwFor = S.cwFor || {}; const on = b.getAttribute("aria-pressed") === "true"; S.cwFor[p.id] = on ? null : { t: b.dataset.t, d: b.dataset.d }; b.closest(".chips").querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", !on && c === b)); },
   "pdf-open": () => openNotePdf(),
   "g-stage": b => { S.guideStage = b.dataset.s; document.querySelectorAll(".g-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); renderGuide(); },
